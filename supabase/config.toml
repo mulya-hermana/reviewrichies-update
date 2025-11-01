@@ -1,0 +1,22 @@
+project_id = "mbckwfyevrxsfmlmxpvg"
+
+[functions.create-admin]
+verify_jwt = false
+
+[functions.create-admin-user]
+verify_jwt = false
+
+[functions.create-xendit-payment]
+verify_jwt = false
+
+[functions.create-paypal-order]
+verify_jwt = false
+
+[functions.capture-paypal-order]
+verify_jwt = false
+
+[functions.send-voucher-email]
+verify_jwt = false
+
+[functions.generate-qr-token]
+verify_jwt = true

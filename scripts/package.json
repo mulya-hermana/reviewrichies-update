@@ -1,0 +1,17 @@
+{
+  "name": "reviewrichies-scripts",
+  "version": "1.0.0",
+  "description": "Scripts for ReviewRichies application",
+  "main": "index.js",
+  "scripts": {
+    "create-admin": "node create-admin-user.js",
+    "make-admin": "node make-user-admin.js"
+  },
+  "dependencies": {
+    "@supabase/supabase-js": "^2.45.0"
+  },
+  "devDependencies": {},
+  "keywords": [],
+  "author": "",
+  "license": "ISC"
+}
