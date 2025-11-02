@@ -19,6 +19,7 @@ interface EmailCampaign {
   name: string;
   subject: string;
   template_name: string;
+  template_id?: string;
   cc_enabled: boolean;
   cc_emails: string[];
   schedule_config: any;
@@ -50,31 +51,52 @@ interface TrackingEvent {
   event_data: any;
 }
 
+interface EmailTemplate {
+  id: string;
+  user_id: string;
+  name: string;
+  subject: string;
+  html_content: string;
+  text_content?: string;
+  template_type: string;
+  variables: any;
+  is_default: boolean;
+  is_active: boolean;
+  created_at: string;
+  updated_at: string;
+}
+
 export default function EmailMonitoring() {
   const [campaigns, setCampaigns] = useState<EmailCampaign[]>([]);
   const [reminders, setReminders] = useState<EmailReminder[]>([]);
   const [trackingEvents, setTrackingEvents] = useState<TrackingEvent[]>([]);
+  const [templates, setTemplates] = useState<EmailTemplate[]>([]);
   const [selectedCampaign, setSelectedCampaign] = useState<string>('');
   const [loading, setLoading] = useState(true);
   const [showCreateCampaign, setShowCreateCampaign] = useState(false);
   const [showSendReminder, setShowSendReminder] = useState(false);
+  const [showManageTemplates, setShowManageTemplates] = useState(false);
+  const [showCreateTemplate, setShowCreateTemplate] = useState(false);
   const { toast } = useToast();
 
   const [newCampaign, setNewCampaign] = useState({
     name: '',
     subject: '',
-    template_name: 'review_reminder',
-    smtp_config: {
-      host: '',
-      port: 587,
-      secure: false,
-      auth: { user: '', pass: '' },
-      from: '',
-      replyTo: ''
-    },
+    template_id: '',
     cc_enabled: false,
     cc_emails: [] as string[],
     schedule_config: { reminders: [1, 3, 7], unit: 'days' }
+  });
+
+  const [newTemplate, setNewTemplate] = useState({
+    name: '',
+    subject: '',
+    html_content: '',
+    text_content: '',
+    template_type: 'review_reminder',
+    variables: {} as Record<string, string>,
+    is_default: false,
+    is_active: true
   });
 
   const [newReminder, setNewReminder] = useState({
@@ -90,7 +112,26 @@ export default function EmailMonitoring() {
     fetchCampaigns();
     fetchReminders();
     fetchTrackingEvents();
+    fetchTemplates();
   }, []);
+
+  const fetchTemplates = async () => {
+    try {
+      const { data, error } = await supabase
+        .from('email_templates')
+        .select('*')
+        .order('created_at', { ascending: false });
+
+      if (error) throw error;
+      setTemplates(data || []);
+    } catch (error: any) {
+      toast({
+        title: 'Error fetching templates',
+        description: error.message,
+        variant: 'destructive'
+      });
+    }
+  };
 
   const fetchCampaigns = async () => {
     try {
@@ -164,15 +205,7 @@ export default function EmailMonitoring() {
       setNewCampaign({
         name: '',
         subject: '',
-        template_name: 'review_reminder',
-        smtp_config: {
-          host: '',
-          port: 587,
-          secure: false,
-          auth: { user: '', pass: '' },
-          from: '',
-          replyTo: ''
-        },
+        template_id: '',
         cc_enabled: false,
         cc_emails: [],
         schedule_config: { reminders: [1, 3, 7], unit: 'days' }
@@ -185,6 +218,42 @@ export default function EmailMonitoring() {
     } catch (error: any) {
       toast({
         title: 'Error creating campaign',
+        description: error.message,
+        variant: 'destructive'
+      });
+    }
+  };
+
+  const createTemplate = async () => {
+    try {
+      const { data, error } = await supabase
+        .from('email_templates')
+        .insert([newTemplate])
+        .select()
+        .single();
+
+      if (error) throw error;
+      
+      setTemplates([data, ...templates]);
+      setShowCreateTemplate(false);
+      setNewTemplate({
+        name: '',
+        subject: '',
+        html_content: '',
+        text_content: '',
+        template_type: 'review_reminder',
+        variables: {},
+        is_default: false,
+        is_active: true
+      });
+      
+      toast({
+        title: 'Template created successfully',
+        description: 'Your email template has been created.'
+      });
+    } catch (error: any) {
+      toast({
+        title: 'Error creating template',
         description: error.message,
         variant: 'destructive'
       });
@@ -304,88 +373,19 @@ export default function EmailMonitoring() {
                 </div>
                 
                 <div>
-                  <Label htmlFor="template">Template</Label>
-                  <Select value={newCampaign.template_name} onValueChange={(value) => setNewCampaign({...newCampaign, template_name: value})}>
+                  <Label htmlFor="template">Email Template</Label>
+                  <Select value={newCampaign.template_id} onValueChange={(value) => setNewCampaign({...newCampaign, template_id: value})}>
                     <SelectTrigger>
-                      <SelectValue />
+                      <SelectValue placeholder="Select a template" />
                     </SelectTrigger>
                     <SelectContent>
-                      <SelectItem value="review_reminder">Review Reminder</SelectItem>
+                      {templates.map((template) => (
+                        <SelectItem key={template.id} value={template.id}>
+                          {template.name}
+                        </SelectItem>
+                      ))}
                     </SelectContent>
                   </Select>
-                </div>
-
-                <div className="space-y-4">
-                  <Label>SMTP Configuration</Label>
-                  <div className="grid grid-cols-2 gap-4">
-                    <div>
-                      <Label htmlFor="smtp-host">SMTP Host</Label>
-                      <Input
-                        id="smtp-host"
-                        value={newCampaign.smtp_config.host}
-                        onChange={(e) => setNewCampaign({
-                          ...newCampaign, 
-                          smtp_config: {...newCampaign.smtp_config, host: e.target.value}
-                        })}
-                        placeholder="smtp.gmail.com"
-                      />
-                    </div>
-                    <div>
-                      <Label htmlFor="smtp-port">Port</Label>
-                      <Input
-                        id="smtp-port"
-                        type="number"
-                        value={newCampaign.smtp_config.port}
-                        onChange={(e) => setNewCampaign({
-                          ...newCampaign, 
-                          smtp_config: {...newCampaign.smtp_config, port: parseInt(e.target.value)}
-                        })}
-                      />
-                    </div>
-                  </div>
-                  <div className="grid grid-cols-2 gap-4">
-                    <div>
-                      <Label htmlFor="smtp-user">Username</Label>
-                      <Input
-                        id="smtp-user"
-                        value={newCampaign.smtp_config.auth.user}
-                        onChange={(e) => setNewCampaign({
-                          ...newCampaign, 
-                          smtp_config: {
-                            ...newCampaign.smtp_config, 
-                            auth: {...newCampaign.smtp_config.auth, user: e.target.value}
-                          }
-                        })}
-                      />
-                    </div>
-                    <div>
-                      <Label htmlFor="smtp-pass">Password</Label>
-                      <Input
-                        id="smtp-pass"
-                        type="password"
-                        value={newCampaign.smtp_config.auth.pass}
-                        onChange={(e) => setNewCampaign({
-                          ...newCampaign, 
-                          smtp_config: {
-                            ...newCampaign.smtp_config, 
-                            auth: {...newCampaign.smtp_config.auth, pass: e.target.value}
-                          }
-                        })}
-                      />
-                    </div>
-                  </div>
-                  <div>
-                    <Label htmlFor="smtp-from">From Email</Label>
-                    <Input
-                      id="smtp-from"
-                      value={newCampaign.smtp_config.from}
-                      onChange={(e) => setNewCampaign({
-                        ...newCampaign, 
-                        smtp_config: {...newCampaign.smtp_config, from: e.target.value}
-                      })}
-                      placeholder="noreply@yourbusiness.com"
-                    />
-                  </div>
                 </div>
 
                 <div className="flex items-center space-x-2">
@@ -414,6 +414,164 @@ export default function EmailMonitoring() {
               </div>
               <DialogFooter>
                 <Button onClick={createCampaign}>Create Campaign</Button>
+              </DialogFooter>
+            </DialogContent>
+          </Dialog>
+
+          <Dialog open={showManageTemplates} onOpenChange={setShowManageTemplates}>
+            <DialogTrigger asChild>
+              <Button variant="outline">Manage Templates</Button>
+            </DialogTrigger>
+            <DialogContent className="max-w-4xl">
+              <DialogHeader>
+                <DialogTitle>Email Templates</DialogTitle>
+                <DialogDescription>
+                  Manage your email templates for campaigns
+                </DialogDescription>
+              </DialogHeader>
+              <div className="grid gap-4 py-4">
+                <div className="flex justify-between items-center mb-4">
+                  <h3 className="text-lg font-semibold">Existing Templates</h3>
+                  <Button onClick={() => setShowCreateTemplate(true)}>Create New Template</Button>
+                </div>
+                <div className="border rounded-lg">
+                  <Table>
+                    <TableHeader>
+                      <TableRow>
+                        <TableHead>Name</TableHead>
+                        <TableHead>Subject</TableHead>
+                        <TableHead>Type</TableHead>
+                        <TableHead>Default</TableHead>
+                        <TableHead>Active</TableHead>
+                        <TableHead>Created</TableHead>
+                        <TableHead>Actions</TableHead>
+                      </TableRow>
+                    </TableHeader>
+                    <TableBody>
+                      {templates.map((template) => (
+                        <TableRow key={template.id}>
+                          <TableCell className="font-medium">{template.name}</TableCell>
+                          <TableCell>{template.subject}</TableCell>
+                          <TableCell>
+                            <Badge variant="outline">{template.template_type}</Badge>
+                          </TableCell>
+                          <TableCell>
+                            <Badge variant={template.is_default ? 'default' : 'secondary'}>
+                              {template.is_default ? 'Yes' : 'No'}
+                            </Badge>
+                          </TableCell>
+                          <TableCell>
+                            <Badge variant={template.is_active ? 'default' : 'secondary'}>
+                              {template.is_active ? 'Active' : 'Inactive'}
+                            </Badge>
+                          </TableCell>
+                          <TableCell>{new Date(template.created_at).toLocaleDateString()}</TableCell>
+                          <TableCell>
+                            <div className="flex gap-2">
+                              <Button variant="outline" size="sm">Edit</Button>
+                              <Button variant="destructive" size="sm">Delete</Button>
+                            </div>
+                          </TableCell>
+                        </TableRow>
+                      ))}
+                    </TableBody>
+                  </Table>
+                </div>
+              </div>
+            </DialogContent>
+          </Dialog>
+
+          <Dialog open={showCreateTemplate} onOpenChange={setShowCreateTemplate}>
+            <DialogTrigger asChild>
+              <Button variant="outline">Create Template</Button>
+            </DialogTrigger>
+            <DialogContent className="max-w-4xl">
+              <DialogHeader>
+                <DialogTitle>Create Email Template</DialogTitle>
+                <DialogDescription>
+                  Create a new email template for your campaigns
+                </DialogDescription>
+              </DialogHeader>
+              <div className="grid gap-4 py-4">
+                <div className="grid grid-cols-2 gap-4">
+                  <div>
+                    <Label htmlFor="template-name">Template Name</Label>
+                    <Input
+                      id="template-name"
+                      value={newTemplate.name}
+                      onChange={(e) => setNewTemplate({...newTemplate, name: e.target.value})}
+                      placeholder="e.g., Welcome Email"
+                    />
+                  </div>
+                  <div>
+                    <Label htmlFor="template-subject">Subject</Label>
+                    <Input
+                      id="template-subject"
+                      value={newTemplate.subject}
+                      onChange={(e) => setNewTemplate({...newTemplate, subject: e.target.value})}
+                      placeholder="e.g., Welcome to our service"
+                    />
+                  </div>
+                </div>
+                
+                <div>
+                  <Label htmlFor="template-type">Template Type</Label>
+                  <Select value={newTemplate.template_type} onValueChange={(value) => setNewTemplate({...newTemplate, template_type: value})}>
+                    <SelectTrigger>
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="review_reminder">Review Reminder</SelectItem>
+                      <SelectItem value="welcome">Welcome</SelectItem>
+                      <SelectItem value="newsletter">Newsletter</SelectItem>
+                      <SelectItem value="custom">Custom</SelectItem>
+                    </SelectContent>
+                  </Select>
+                </div>
+
+                <div>
+                  <Label htmlFor="html-content">HTML Content</Label>
+                  <Textarea
+                    id="html-content"
+                    value={newTemplate.html_content}
+                    onChange={(e) => setNewTemplate({...newTemplate, html_content: e.target.value})}
+                    placeholder="Enter HTML email content..."
+                    rows={10}
+                  />
+                </div>
+
+                <div>
+                  <Label htmlFor="text-content">Text Content (Optional)</Label>
+                  <Textarea
+                    id="text-content"
+                    value={newTemplate.text_content}
+                    onChange={(e) => setNewTemplate({...newTemplate, text_content: e.target.value})}
+                    placeholder="Enter plain text email content..."
+                    rows={6}
+                  />
+                </div>
+
+                <div className="flex items-center space-x-4">
+                  <Switch
+                    id="template-default"
+                    checked={newTemplate.is_default}
+                    onCheckedChange={(checked) => setNewTemplate({...newTemplate, is_default: checked})}
+                  />
+                  <Label htmlFor="template-default">Set as default template</Label>
+                </div>
+
+                <div className="flex items-center space-x-4">
+                  <Switch
+                    id="template-active"
+                    checked={newTemplate.is_active}
+                    onCheckedChange={(checked) => setNewTemplate({...newTemplate, is_active: checked})}
+                  />
+                  <Label htmlFor="template-active">Active</Label>
+                </div>
+              </div>
+              <DialogFooter>
+                <Button variant="outline" onClick={() => setShowCreateTemplate(false)}>Cancel</Button>
+                <Button onClick={createTemplate}>Create Template</Button>
               </DialogFooter>
             </DialogContent>
           </Dialog>
